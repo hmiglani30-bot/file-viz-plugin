@@ -1,134 +1,72 @@
 # file-viz-plugin
 
-Universal file ecosystem visualizer. Point it at any folder, get back an
-interactive force-directed map of how every file in that folder relates to
-every other file by content similarity.
+Point it at any folder. Get an interactive force-directed map of how every file in that folder relates to every other file by content similarity.
 
-It is shipped both as:
+## Quick Start
 
-- a **standalone CLI tool** (three Python scripts you can run directly), and
-- a **Claude Code plugin** with a `/vault-map` slash command.
+```bash
+# 1. Clone
+git clone https://github.com/hmiglani30-bot/file-viz-plugin.git
+
+# 2. Install as a Claude Code plugin (from any Claude Code session)
+/plugin install /path/to/file-viz-plugin
+
+# 3. Run on any folder
+/vault-map ~/path/to/your/folder
+```
+
+The slash command scans, computes similarity, renders the HTML, and prints the path to open. That's it.
 
 ## What it does
 
-Three stages, run end-to-end by `/vault-map` (or by hand):
+Walks the directory you point it at, extracts text from every supported file (markdown, code, PDF, DOCX, PPTX, JSON, CSV, plus image/binary metadata), builds **TF-IDF vectors** over the extracted text, computes **pairwise cosine similarity**, filters by a threshold, and renders an **interactive D3.js force-directed graph** as a single self-contained HTML file.
 
-1. **Scan** — walk a directory tree and extract text from every supported
-   file type:
-   - **Text + code** read directly: `.md`, `.txt`, `.html`, `.py`, `.ts`,
-     `.js`, `.json`, `.csv`, `.yaml`, `.toml`, `.sh`, `.rs`, `.go`, and ~30
-     more.
-   - **Documents** via specialized extractors: `.pdf` (pdfplumber),
-     `.docx` (python-docx), `.pptx` (python-pptx).
-   - **Images / binaries** indexed metadata-only: `.png`, `.jpg`, `.gif`,
-     `.svg`, etc.
-   - Auto-skips `.git`, `node_modules`, `__pycache__`, `.venv`, `dist`,
-     `build`, `.next`, `.cache`, and other build/cache dirs.
-2. **Similarity** — build TF-IDF vectors over the extracted text, compute
-   pairwise cosine similarity, filter by a configurable threshold (default
-   `0.15`), and surface the top cross-domain links — files from different
-   parts of your tree that are surprisingly similar.
-3. **Render** — emit a single self-contained HTML file (`vault_map.html`)
-   with a D3 v7 force-directed graph: nodes sized by word count, colored by
-   auto-detected domain, shaped by file kind (circle = text, square = image,
-   diamond = code), with a domain filter, a search box, hover tooltips, and
-   a click-to-inspect side panel showing the top 3 most similar files for
-   any node.
+## Requirements
 
-## Install
+- Python 3.8+
+- `scikit-learn`, `numpy` — auto-installed from `requirements.txt`
+- Optional: `pdfplumber`, `python-docx`, `python-pptx` for PDF/DOCX/PPTX extraction (loaded lazily — missing extractors fall back to metadata-only)
 
-```bash
-git clone https://github.com/hmiglani30-bot/file-viz-plugin.git
-cd file-viz-plugin
-pip install -r requirements.txt
+## Output
+
+A single file: **`_data/vault_map.html`**.
+
+- Force-directed graph — nodes sized by word count, colored by auto-detected domain, shaped by file kind (circle = text, square = image, diamond = code)
+- **Search box** to find any file by name
+- **Domain filter** to isolate one part of the tree
+- **Click-to-inspect side panel** showing the top 3 most similar files for any node
+- Dark theme, D3 v7 from CDN, no build step
+
+## Example
+
+Point it at your own codebase:
+
+```
+/vault-map ~/code/my-project
 ```
 
-Optional extractor deps (`pdfplumber`, `python-docx`, `python-pptx`) are
-listed in `requirements.txt` but are loaded lazily — if a given extractor
-isn't installed, files of that type fall back to metadata-only.
+Or pass flags:
 
-## Use as a CLI
+```
+/vault-map ~/Documents/notes --threshold 0.2 --max-files 1000
+```
 
-End-to-end on any directory:
+| Flag | Default | What it does |
+| --- | --- | --- |
+| `--threshold N` | `0.15` | Minimum cosine similarity to draw an edge. Lower = more edges. |
+| `--max-files N` | `500` | Cap scanned files. Useful for huge folders. |
+| `--refresh` | off | Force a fresh scan even if `_data/file_manifest.json` is recent. |
+
+## Use without Claude Code
+
+The three Python scripts also run standalone:
 
 ```bash
-# 1. scan and extract text
-python3 scripts/file_scanner.py ~/Documents/my-folder --max-files 500
-
-# 2. compute TF-IDF similarity (threshold defaults to 0.15)
+python3 scripts/file_scanner.py ~/code/my-project --max-files 500
 python3 scripts/file_similarity.py --threshold 0.15
-
-# 3. render the HTML
 python3 scripts/generate_viz.py
-
-# 4. open it
 open _data/vault_map.html
 ```
-
-Outputs land in `_data/`:
-
-| File | Purpose |
-| --- | --- |
-| `_data/file_manifest.json` | every scanned file with metadata + 500-char preview |
-| `_data/file_full_text.json` | sidecar with full extracted text (input to similarity) |
-| `_data/similarity_matrix.json` | pairwise connections above threshold + top cross-domain |
-| `_data/vault_map.html` | single self-contained HTML (D3 from CDN), dark theme |
-
-The `_data/` directory is gitignored.
-
-### Flags
-
-| Script | Useful flags |
-| --- | --- |
-| `file_scanner.py` | `[path]` (default `.`), `--max-files N`, `--out PATH`, `--full-text-out PATH`, `--quiet` |
-| `file_similarity.py` | `--threshold 0.15`, `--top-cross 5`, `--manifest PATH`, `--full-text PATH`, `--out PATH`, `--quiet` |
-| `generate_viz.py` | `--manifest PATH`, `--matrix PATH`, `--out PATH`, `--quiet` |
-
-## Use as a Claude Code plugin
-
-The repo root is a valid plugin: it has `.claude-plugin/plugin.json` plus a
-`commands/vault-map.md` slash command and the `scripts/` it shells out to.
-
-To install it locally:
-
-```bash
-# from any Claude Code session
-/plugin install /path/to/file-viz-plugin
-```
-
-Then run `/vault-map [path]` from inside a session. The slash command:
-
-1. Calls `file_scanner.py` on the path you give it (default
-   `~/Documents/Obsidian/Vault`).
-2. Calls `file_similarity.py` at the threshold you pass (`--threshold 0.15`
-   by default).
-3. Calls `generate_viz.py` to produce `_data/vault_map.html`.
-4. Prints a one-screen summary: files scanned, total words, edges above
-   threshold, top extensions, top 3 cross-domain similarity links, and the
-   path to the HTML.
-
-Slash command flags:
-
-```
-/vault-map [path] [--refresh] [--threshold 0.15] [--max-files 500]
-```
-
-## Domain auto-detection
-
-When a folder doesn't already partition cleanly, the scanner falls back to
-heuristics:
-
-1. **Folder fragments** first — e.g. `apmos`/`apm` → `APM`, `financeos` →
-   `FIN`, `obsidian` → `VAULT`, Obsidian numeric prefixes
-   (`10_projects` → `PROJECT`, `70_sessions` → `SESSION`, etc).
-2. **Content keywords** as fallback — e.g. files mentioning `portfolio`,
-   `ticker`, `earnings`, `anomaly detection`, `observability` get tagged
-   accordingly.
-3. **Top-level folder name** as last resort.
-4. `MISC` for files at the root with no signal.
-
-You can tune these in `scripts/file_scanner.py` (`DOMAIN_FOLDER_HINTS` and
-`DOMAIN_CONTENT_HINTS`).
 
 ## Tests
 
@@ -136,11 +74,6 @@ You can tune these in `scripts/file_scanner.py` (`DOMAIN_FOLDER_HINTS` and
 pip install -r requirements.txt
 pytest tests/ -v
 ```
-
-Currently 26 tests covering the scanner (extraction per type, domain
-detection, scan integration, CLI smoke) and the similarity engine
-(threshold filtering, sort order, cross-domain selection, sparse-doc
-handling, CLI smoke).
 
 ## License
 
