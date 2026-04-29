@@ -1,0 +1,9 @@
+{
+  "name": "file-viz-plugin",
+  "version": "1.0.0",
+  "description": "Universal file ecosystem visualizer — scans any folder, extracts text from markdown/code/PDF/DOCX/PPTX/JSON/CSV, builds a TF-IDF cross-file similarity matrix, and renders an interactive D3 force-directed graph as a single self-contained HTML.",
+  "author": "hmiglani30-bot",
+  "commands": [
+    "vault-map"
+  ]
+}
