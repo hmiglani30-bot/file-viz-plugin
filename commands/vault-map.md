@@ -14,6 +14,10 @@ Parse `$ARGUMENTS`:
 - `--max-files N` caps scanned files (default 500). Useful for huge folders.
 - `--refresh` forces a fresh scan even if `_data/file_manifest.json` is recent.
 
+Step 0 — make sure Python deps are installed (idempotent; fast when already satisfied):
+
+Run via Bash: `python3 -m pip install --quiet --disable-pip-version-check -r "$CLAUDE_PLUGIN_ROOT/requirements.txt"`
+
 Step 1 — scan the directory and extract text from every supported file type:
 
 Run via Bash: `python3 "$CLAUDE_PLUGIN_ROOT/scripts/file_scanner.py" <path> --max-files <N>`
